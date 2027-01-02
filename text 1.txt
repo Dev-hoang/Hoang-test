@@ -4,7 +4,7 @@
 --   getgenv().YZZ_FOLDER = "yzz_capture"
 --   getgenv().YZZ_RUN    = false           (chỉ tải, không chạy)
 local env    = (getgenv and getgenv()) or _G
-local URL    = env.YZZ_URL or " https://api.luarmor.net/files/v4/loaders/20945575be4731da312d7961cd2834a7.lua "
+local URL    = env.YZZ_URL or "https://api.luarmor.net/files/v4/loaders/96ec0064df14108352b7e0928142b611.lua"
 local MIN    = env.YZZ_MIN or 200
 local FOLDER = env.YZZ_FOLDER or "yzz_capture"
 local RUN    = env.YZZ_RUN ~= false
