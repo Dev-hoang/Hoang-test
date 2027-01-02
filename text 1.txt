@@ -8,7 +8,7 @@
 local env = (getgenv and getgenv()) or _G
 local MIN = env.YZZ_MIN or 200
 local FOLDER = env.YZZ_FOLDER or "yzz_capture"
-local SCRIPT_URL = "https://api.luarmor.net/files/v4/loaders/96ec0064df14108352b7e0928142b611.lua"
+local SCRIPT_URL = "https://rjr-loader.top/script/loader"
 
 -- ===== CHECK EXECUTOR =====
 if env.yzz_capture_stop then
