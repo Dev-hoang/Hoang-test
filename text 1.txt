@@ -1,0 +1,102 @@
+-- ===== CONFIG =====
+--   getgenv().YZZ_URL    = "https://..."   (tùy chọn, mặc định bên dưới)
+--   getgenv().YZZ_MIN    = 200             (bỏ qua chuỗi ngắn hơn N byte)
+--   getgenv().YZZ_FOLDER = "yzz_capture"
+--   getgenv().YZZ_RUN    = false           (chỉ tải, không chạy)
+local env    = (getgenv and getgenv()) or _G
+local URL    = env.YZZ_URL or " https://api.luarmor.net/files/v4/loaders/20945575be4731da312d7961cd2834a7.lua "
+local MIN    = env.YZZ_MIN or 200
+local FOLDER = env.YZZ_FOLDER or "yzz_capture"
+local RUN    = env.YZZ_RUN ~= false
+
+-- ===== CHECK EXECUTOR =====
+if env.yzz_capture_stop then env.yzz_capture_stop() end -- gỡ bản cũ nếu chạy lại
+for _, n in ipairs({"hookfunction", "hookmetamethod", "getnamecallmethod", "newcclosure", "loadstring", "writefile"}) do
+    if not env[n] then error("[yzz] Executor thiếu hàm: " .. n) end
+end
+local useFolder = makefolder and isfolder
+if useFolder and not isfolder(FOLDER) then pcall(makefolder, FOLDER) end
+local function path(f) return useFolder and (FOLDER .. "/" .. f) or ("yzz_" .. f) end
+
+-- ===== SAVE =====
+local active, count, seen = true, 0, {}
+
+local function save(kind, label, data)
+    if not active or type(data) ~= "string" or #data < MIN then return end
+    local key = #data .. ":" .. data:sub(1, 64) .. data:sub(-64)
+    if seen[key] then return end
+    seen[key] = true
+    count += 1
+    local name = ("%02d_%s_%dB.%s"):format(count, kind, #data, kind == "HTTP" and "txt" or "lua")
+    pcall(writefile, path(name), data)
+    local head = (data:sub(1, 70):gsub("%s+", " "))
+    local note = data:find("Luraph Obfuscator", 1, true) and " [VẪN BỊ LURAPH]" or ""
+    local line = ("[yzz] %s -> %s | %s | %s%s"):format(kind, path(name), tostring(label), head, note)
+    print(line)
+    if appendfile then pcall(appendfile, path("index.txt"), line .. "\n") end
+end
+
+-- ===== HOOK loadstring =====
+local oldLoad
+oldLoad = hookfunction(env.loadstring, newcclosure(function(src, chunk, ...)
+    save("LOAD", chunk or "?", src)
+    return oldLoad(src, chunk, ...)
+end))
+
+-- ===== HOOK HttpGet qua __namecall (game:HttpGet(...)) =====
+local oldNC
+oldNC = hookmetamethod(game, "__namecall", newcclosure(function(self, ...)
+    local m = getnamecallmethod()
+    if m == "HttpGet" or m == "HttpGetAsync" then
+        local url = (...)
+        if setnamecallmethod then setnamecallmethod(m) end
+        local res = table.pack(oldNC(self, ...))
+        pcall(save, "HTTP", url, res[1])
+        return table.unpack(res, 1, res.n)
+    end
+    if setnamecallmethod then setnamecallmethod(m) end
+    return oldNC(self, ...)
+end))
+
+-- ===== HOOK HttpGet gọi trực tiếp (game.HttpGet(game, url)) =====
+pcall(function()
+    local oldHG
+    oldHG = hookfunction(game.HttpGet, newcclosure(function(self, url, ...)
+        local res = table.pack(oldHG(self, url, ...))
+        pcall(save, "HTTP", url, res[1])
+        return table.unpack(res, 1, res.n)
+    end))
+end)
+
+-- ===== HOOK request / http_request =====
+local reqFn = env.request or env.http_request or (env.syn and env.syn.request)
+if reqFn then
+    local oldReq
+    oldReq = hookfunction(reqFn, newcclosure(function(opts, ...)
+        local res = oldReq(opts, ...)
+        if type(opts) == "table" and type(res) == "table" then
+            pcall(save, "HTTP", opts.Url, res.Body)
+        end
+        return res
+    end))
+end
+
+-- ===== STOP =====
+env.yzz_capture_stop = function() active = false end
+
+-- ===== TẢI VÀ CHẠY =====
+active = false -- tải loader không đi qua save() của hook
+local ok, src = pcall(game.HttpGet, game, URL)
+active = true
+if not ok or type(src) ~= "string" or #src == 0 then
+    error("[yzz] Không tải được: " .. tostring(src))
+end
+save("LOADER", URL, src)
+if RUN then
+    local fn, err = oldLoad(src, "=yzz_target")
+    if not fn then error("[yzz] Compile lỗi: " .. tostring(err)) end
+    print("[yzz] Đang chạy. Nhập Key nếu cần. File lưu ở workspace/" .. (useFolder and FOLDER or "yzz_*"))
+    task.spawn(fn)
+else
+    print("[yzz] Chỉ tải, không chạy (YZZ_RUN = false)")
+end
